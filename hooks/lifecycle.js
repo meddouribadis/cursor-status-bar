@@ -12,7 +12,7 @@ const cp = require("child_process");
 
 const dir = path.join(os.homedir(), ".cursor", "statusbar");
 const sessDir = path.join(dir, "sessions.d");
-const trayScript = path.join(os.homedir(), ".local", "share", "cursor-status-bar", "tray.py");
+const trayBin = path.join(os.homedir(), ".local", "share", "cursor-status-bar", "cursor-status-bar");
 const event = process.argv[2];
 
 fs.mkdirSync(sessDir, { recursive: true });
@@ -20,7 +20,7 @@ fs.mkdirSync(sessDir, { recursive: true });
 const running = () => {
   try { cp.execSync("pgrep -f cursor-status-bar", { stdio: "ignore" }); return true; } catch { return false; }
 };
-const safeId = (s) => String(s || "").replace(/[^A-Za-z0-9_.-]/g, "").slice(0, 64) || "unknown";
+const safeId = (s) => String(s || "").replace(/[^A-Za-z0-9_.-]/g, "").slice(0, 64) || "default";
 
 let input = "", done = false;
 process.stdin.on("data", (d) => (input += d));
@@ -44,11 +44,12 @@ function run() {
     }
     try { fs.writeFileSync(path.join(sessDir, id), ""); } catch {}
 
-    if (!running() && fs.existsSync(trayScript)) {
-      cp.spawn("python3", [trayScript], { stdio: "ignore", detached: true }).unref();
+    if (!running() && fs.existsSync(trayBin)) {
+      cp.spawn(trayBin, [], { stdio: "ignore", detached: true }).unref();
     }
   } else if (event === "end") {
     try { fs.rmSync(path.join(sessDir, id), { force: true }); } catch {}
+    try { fs.rmSync(path.join(sessDir, id + ".json"), { force: true }); } catch {}
   }
   process.exit(0);
 }

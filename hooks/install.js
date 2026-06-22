@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Installs the status-bar hooks into ~/.cursor/hooks.json (merging, never clobbering
-// existing hooks), copies scripts to ~/.cursor/statusbar/, and copies tray.py to
-// ~/.local/share/cursor-status-bar/.
+// existing hooks), copies scripts to ~/.cursor/statusbar/, and copies the compiled
+// tray binary to ~/.local/share/cursor-status-bar/.
 // Re-runnable: existing status-bar hooks are stripped before re-adding.
 
 const fs = require("fs");
@@ -18,14 +18,15 @@ const MARKER = sbDir; // every hook command we own points inside this dir
 
 const updateDest = path.join(sbDir, "update.js");
 const lifecycleDest = path.join(sbDir, "lifecycle.js");
-const trayDest = path.join(trayDir, "tray.py");
+const trayDest = path.join(trayDir, "cursor-status-bar");
 const hooksPath = path.join(home, ".cursor", "hooks.json");
 const desktopPath = path.join(autostartDir, "cursor-status-bar.desktop");
 const node = process.execPath;
 
-// Locate tray.py relative to this script (works both from the repo and after install).
+// Locate the compiled tray binary relative to this script (built by CMake into
+// ../build, see install.sh).
 const scriptDir = __dirname;
-const srcTray = path.join(scriptDir, "..", "src", "tray.py");
+const srcTray = path.join(scriptDir, "..", "build", "cursor-status-bar");
 
 fs.mkdirSync(sbDir, { recursive: true });
 fs.mkdirSync(trayDir, { recursive: true });
@@ -37,9 +38,10 @@ fs.copyFileSync(path.join(scriptDir, "lifecycle.js"), lifecycleDest);
 if (fs.existsSync(srcTray)) {
   fs.copyFileSync(srcTray, trayDest);
   fs.chmodSync(trayDest, 0o755);
-  console.log("Copied tray app to", trayDest);
+  console.log("Copied tray binary to", trayDest);
 } else {
-  console.warn("Warning: tray.py not found at", srcTray, "— skipping copy.");
+  console.warn("Warning: tray binary not found at", srcTray,
+    "\n  Build it first:  cmake -S . -B build && cmake --build build");
 }
 
 // ── ~/.cursor/hooks.json ────────────────────────────────────────────
@@ -79,7 +81,7 @@ const desktop = `[Desktop Entry]
 Type=Application
 Name=Cursor Status Bar
 Comment=System tray indicator for Cursor agent activity
-Exec=python3 ${trayDest}
+Exec=${trayDest}
 Icon=utilities-system-monitor
 Terminal=false
 X-GNOME-Autostart-enabled=true
@@ -88,4 +90,4 @@ fs.writeFileSync(desktopPath, desktop);
 console.log("Created autostart entry at", desktopPath);
 console.log("\nDone. Start a new Cursor session to activate the hooks.");
 console.log("The tray app will launch automatically on your next login,");
-console.log("or run it now:  python3", trayDest);
+console.log("or run it now: ", trayDest);

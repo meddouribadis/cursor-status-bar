@@ -11,13 +11,12 @@ A tiny KDE/Linux system tray app that shows **Cursor agent's live status**: an a
 - **Awaiting permission** — a paused yellow dot.
 - **Idle / done** — rests on the orange Claude spark.
 
-Right-click the tray icon for the menu: **Open Cursor**, **Show timer** toggle, **Quit**.
+Right-click the tray icon for the menu: a live list of **all active Cursor agents** (project, current action, and elapsed time), plus **Open Cursor**, a **Show timer** toggle, and **Quit**. **Left-click** opens the most recently active agent's project in Cursor.
 
 ## Requirements
 
 - Linux with KDE Plasma (or any desktop with a system tray)
-- Python 3.8+
-- PyQt5
+- A C++17 compiler, CMake ≥ 3.16, and Qt6 (Widgets)
 - Node.js (used by the hook scripts)
 - [Cursor](https://cursor.com) with agent hooks support
 
@@ -30,25 +29,27 @@ cd claude-status-bar
 ```
 
 The installer:
-1. Installs PyQt5 (via your system package manager or pip as a fallback).
-2. Copies scripts to `~/.cursor/statusbar/` and `~/.local/share/cursor-status-bar/`.
-3. Merges hooks into `~/.cursor/hooks.json` without touching your existing hooks.
-4. Creates an autostart entry so the app relaunches after login.
-5. Optionally starts the tray app immediately.
+1. Installs the Qt6 build toolchain (cmake, g++, Qt6 base) via your system package manager.
+2. Builds the native C++/Qt6 tray binary with CMake.
+3. Copies scripts to `~/.cursor/statusbar/` and the binary to `~/.local/share/cursor-status-bar/`.
+4. Merges hooks into `~/.cursor/hooks.json` without touching your existing hooks.
+5. Creates an autostart entry so the app relaunches after login.
+6. Optionally starts the tray app immediately.
 
 > **Already have a Cursor session open?** Restart it (or start a new one) once so it picks up the new hooks.
 
-If the installer ever doesn't run, install manually:
+If the installer ever doesn't run, build and install manually:
 
 ```bash
-pip3 install --user PyQt5          # if not already present
-node hooks/install.js              # wires the hooks
-python3 ~/.local/share/cursor-status-bar/tray.py &
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release   # build the binary
+cmake --build build -j
+node hooks/install.js                            # wires the hooks, copies the binary
+~/.local/share/cursor-status-bar/cursor-status-bar &
 ```
 
 ## How it works
 
-Cursor fires hooks on its lifecycle events. Small Node.js scripts write the current status to `~/.cursor/statusbar/state.json`; the tray app polls that file every 400 ms and updates the icon + tooltip.
+Cursor fires hooks on its lifecycle events. Small Node.js scripts write the current status to `~/.cursor/statusbar/state.json` (and a per-session copy under `~/.cursor/statusbar/sessions.d/` so the tray can list every active agent); the native C++/Qt6 tray binary polls those files every 400 ms and updates the icon, tooltip, and agents menu.
 
 | Cursor hook | What it means | Tray state |
 |---|---|---|
