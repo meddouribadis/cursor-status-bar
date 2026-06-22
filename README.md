@@ -1,114 +1,81 @@
-# Claude Status Bar
+# Cursor Status Bar
 
-A tiny macOS menu bar app that shows **Claude Code's live status**: an animated Claude spark while it's thinking or running a tool, a yellow dot when it's awaiting your permission, and the elapsed time of the current turn. It sits next to your battery/clock and stays out of the way, no window, no dock icon, no usage dashboards.
+A tiny KDE/Linux system tray app that shows **Cursor agent's live status**: an animated spark while it's thinking or running a tool, and the elapsed time of the current turn. It sits in your system tray and stays out of the way.
 
-> Built so you can tab away during a long "thinking" stretch and still see, at a glance, whether Claude is working, waiting on you, or done.
-
-<img width="1016" height="566" alt="for gif (1)" src="https://github.com/user-attachments/assets/55a7b294-e893-4f73-b16b-b8beef784400" />
-
-<a href="https://github.com/m1ckc3s/claude-status-bar/releases/latest/download/ClaudeStatusBar.dmg"><img src="assets/download.png" alt="Download ClaudeStatusBar.dmg for macOS" width="260"></a>
-
-Signed and notarized. Open it, drag the app to Applications, launch once. See [Install](#install) for details.
+> Built so you can tab away during a long "thinking" stretch and still see, at a glance, whether Cursor is working or done.
 
 ## What it shows
 
-- **Thinking / working** — the Claude spark animates, with a live `1m 1s` timer.
-- **Running a tool** — a short label (`Editing`, `Reading`, `Running command`, `Using tool`, …).
-- **Awaiting permission** — a paused yellow dot (CLI only, see below).
-- **Idle / done** — rests on the Claude logo.
+- **Thinking / working** — the spark glyph animates (✻ ✽ ✶ ✳ ✢), with a live `1m 1s` timer in the tooltip.
+- **Running a tool** — a short label in the tooltip (`Editing`, `Reading`, `Running command`, `Using tool`, …).
+- **Awaiting permission** — a paused yellow dot.
+- **Idle / done** — rests on the orange Claude spark.
 
-Two animation styles (pick in the menu): **Claude** (the web "morph" spark) and **Claude Code** (the terminal glyph spinner). Icon color can be **Orange** (Anthropic's `#d97757`) or **System** (adaptive black/white, like your other menu bar icons). The elapsed timer can be toggled off.
-
-## Where it works
-
-This is a **Claude Code** indicator, driven by Claude Code hooks. It tracks:
-
-| Surface | Tracked? |
-|---|---|
-| Claude Code CLI (terminal) | ✅ |
-| Claude Code Desktop — **Code** tab | ✅ |
-| Claude Desktop — **Chat** tab | ❌ |
-| **Cowork** | ❌ |
-| IDE extensions (VS Code / JetBrains) | ❌ |
-
-Chat and Cowork don't use Claude Code's hook system, so the status bar won't update while you're in those. It reflects Claude **Code** activity only.
-
-### Permission detection is CLI-only
-
-The yellow "Awaiting permission" dot appears when Claude Code fires its permission *notification*, which it does in the **CLI**. The **Desktop app** doesn't emit that hook for its in-app permission prompts, so the dot won't show there, the icon just stays on the current tool (e.g. "Writing") while the prompt is open. Everything else (thinking, tools, the open/close lifecycle) works the same in both. And if you run on **auto / bypass mode**, permission prompts never happen anyway, so this is a non-issue.
+Right-click the tray icon for the menu: **Open Cursor**, **Show timer** toggle, **Quit**.
 
 ## Requirements
 
-- macOS 12+
-- [Claude Code](https://claude.com/claude-code) (CLI or the Desktop app)
-- Node.js (used by the lightweight hook scripts)
+- Linux with KDE Plasma (or any desktop with a system tray)
+- Python 3.8+
+- PyQt5
+- Node.js (used by the hook scripts)
+- [Cursor](https://cursor.com) with agent hooks support
 
 ## Install
-
-### Option A — DMG (recommended)
-
-1. Download the latest `ClaudeStatusBar.dmg` from [Releases](../../releases).
-2. Open it and drag **Claude Status Bar** into Applications.
-3. Launch it once — on first launch it wires up the Claude Code hooks for you automatically.
-4. Start a new Claude Code session, the spark appears whenever Claude Code is running.
-
-> **Already have Claude Code open when you install? Restart it (or start a new session) once.** A running session loads its hooks at startup, so it won't pick up the newly installed ones until you start fresh, the bar stays idle until then. After that first restart it's automatic and you never need to do it again.
-
-> The DMG is signed and notarized, so it opens normally, no Gatekeeper warning, no right-click needed.
-
-If first-launch setup ever doesn't take, you can run it manually:
-`node "/Applications/ClaudeStatusBar.app/Contents/Resources/install.js"`
-
-### Updating to a new version
-
-1. Download the latest `ClaudeStatusBar.dmg` from [Releases](../../releases).
-2. Open it and drag **Claude Status Bar** into Applications. Finder will say an item with that name already exists and ask what to do, choose **Replace**. You do not need to uninstall the old version first.
-3. Launch it once. On a version change it refreshes its hooks automatically and cleans up anything an older version left behind, so there's no manual step.
-4. Restart Claude Code (or start a new session) so it picks up the refreshed hooks.
-
-### Option B — Claude Code plugin
-
-Installs the hooks (status + open/close lifecycle) automatically from inside Claude Code:
-
-```
-/plugin marketplace add m1ckc3s/claude-status-bar
-/plugin install claude-status-bar@claude-status-bar
-```
-
-You'll still drag the app into Applications once (the plugin launches it on session start).
-
-### Using the Claude Code desktop app? Hide its built-in icon
-
-The desktop app shows its own menu bar icon (the quick-screenshot one). To avoid two icons sitting side by side, open Claude's **Settings → General** and turn that built-in menu bar item off. Claude Status Bar then gives you a single, animated indicator.
-
-## How it works
-
-Claude Code fires hooks on its lifecycle events. Small scripts write the current status to `~/.claude/statusbar/state.json`; the menu bar app polls that file and renders the spark + label. Two `SessionStart` / `SessionEnd` hooks launch the app when Claude Code opens and quit it when the **last** session closes (a session counter handles multiple windows).
-
-The installer merges its hooks into `~/.claude/settings.json` without touching your existing hooks, and backs the file up first (`settings.json.bak-statusbar`).
-
-## Uninstall
-
-```bash
-node "/Applications/ClaudeStatusBar.app/Contents/Resources/uninstall.js"   # removes only our hooks
-```
-Then drag the app to the Trash.
-
-## Build from source
 
 ```bash
 git clone https://github.com/m1ckc3s/claude-status-bar
 cd claude-status-bar
-./build.sh            # builds build/ClaudeStatusBar.app
-./build.sh --dmg      # also produces build/ClaudeStatusBar.dmg
+./install.sh
 ```
-Requires the Xcode Command Line Tools (`xcode-select --install`).
+
+The installer:
+1. Installs PyQt5 (via your system package manager or pip as a fallback).
+2. Copies scripts to `~/.cursor/statusbar/` and `~/.local/share/cursor-status-bar/`.
+3. Merges hooks into `~/.cursor/hooks.json` without touching your existing hooks.
+4. Creates an autostart entry so the app relaunches after login.
+5. Optionally starts the tray app immediately.
+
+> **Already have a Cursor session open?** Restart it (or start a new one) once so it picks up the new hooks.
+
+If the installer ever doesn't run, install manually:
+
+```bash
+pip3 install --user PyQt5          # if not already present
+node hooks/install.js              # wires the hooks
+python3 ~/.local/share/cursor-status-bar/tray.py &
+```
+
+## How it works
+
+Cursor fires hooks on its lifecycle events. Small Node.js scripts write the current status to `~/.cursor/statusbar/state.json`; the tray app polls that file every 400 ms and updates the icon + tooltip.
+
+| Cursor hook | What it means | Tray state |
+|---|---|---|
+| `beforeSubmitPrompt` | You sent a message | Thinking… (animated) |
+| `preToolUse` | Agent about to use a tool | Tool label (animated) |
+| `postToolUse` | Tool done, back to thinking | Thinking… (animated) |
+| `stop` | Agent finished | Idle (static spark) |
+| `sessionStart` | Session opened | Tray app launched |
+| `sessionEnd` | Session closed | Session file removed |
+
+The hooks installer merges into `~/.cursor/hooks.json` without clobbering your existing hooks, and backs the file up first (`hooks.json.bak-statusbar`).
+
+## Uninstall
+
+```bash
+node hooks/uninstall.js
+```
+
+This removes our hooks from `~/.cursor/hooks.json`, deletes the autostart entry, and stops the tray app. Then delete the cloned repo.
+
+## macOS version
+
+The original macOS menu bar app (Swift/Cocoa, targeting Claude Code) is in `Sources/`. See the [original README history](https://github.com/m1ckc3s/claude-status-bar) for macOS install instructions.
 
 ## Trademark / not affiliated
 
-This is an unofficial, open-source side project. **It is not affiliated with, endorsed by, or sponsored by Anthropic.** "Claude" and the Claude logo are trademarks of Anthropic.
-
-If I'm violating or impeding your trademark, please DM me on X ([@mickces](https://x.com/mickces)) and I'll rename this repo immediately. This is a free side project; I'm not monetizing it.
+This is an unofficial, open-source side project. **It is not affiliated with, endorsed by, or sponsored by Anthropic or Cursor.** "Claude" and the Claude logo are trademarks of Anthropic. "Cursor" is a trademark of Anysphere, Inc.
 
 ## License
 

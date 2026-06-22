@@ -1,6 +1,7 @@
 #!/usr/bin/env node
-// Installs the status-bar hooks into ~/.claude/settings.json (merging, never
-// clobbering existing hooks) and copies update.js to ~/.claude/statusbar/.
+// Installs the status-bar hooks into ~/.cursor/hooks.json (merging, never clobbering
+// existing hooks), copies scripts to ~/.cursor/statusbar/, and copies tray.py to
+// ~/.local/share/cursor-status-bar/.
 // Re-runnable: existing status-bar hooks are stripped before re-adding.
 
 const fs = require("fs");
@@ -9,65 +10,82 @@ const path = require("path");
 const cp = require("child_process");
 
 const home = os.homedir();
-const sbDir = path.join(home, ".claude", "statusbar");
-const MARKER = sbDir; // every hook command we add points inside this dir
+const sbDir = path.join(home, ".cursor", "statusbar");
+const trayDir = path.join(home, ".local", "share", "cursor-status-bar");
+const autostartDir = path.join(home, ".config", "autostart");
+
+const MARKER = sbDir; // every hook command we own points inside this dir
+
 const updateDest = path.join(sbDir, "update.js");
 const lifecycleDest = path.join(sbDir, "lifecycle.js");
-const settingsPath = path.join(home, ".claude", "settings.json");
+const trayDest = path.join(trayDir, "tray.py");
+const hooksPath = path.join(home, ".cursor", "hooks.json");
+const desktopPath = path.join(autostartDir, "cursor-status-bar.desktop");
 const node = process.execPath;
 
-// Clean up the old 0.0.2 background watcher on upgrade: 0.0.3+ has the app quit itself
-// (no LaunchAgent), so remove any leftover agent/script that would otherwise linger as a
-// "bash" background item.
-const OLD_AGENT_LABEL = "com.local.claudestatusbar.watcher";
-const oldAgentPlist = path.join(home, "Library", "LaunchAgents", OLD_AGENT_LABEL + ".plist");
-try { cp.execSync(`launchctl bootout gui/${process.getuid()}/${OLD_AGENT_LABEL}`, { stdio: "ignore" }); } catch {}
-if (fs.existsSync(oldAgentPlist)) { fs.rmSync(oldAgentPlist); console.log("Removed old desktop watcher LaunchAgent."); }
+// Locate tray.py relative to this script (works both from the repo and after install).
+const scriptDir = __dirname;
+const srcTray = path.join(scriptDir, "..", "src", "tray.py");
 
 fs.mkdirSync(sbDir, { recursive: true });
-fs.rmSync(path.join(sbDir, "watcher.sh"), { force: true });
-fs.copyFileSync(path.join(__dirname, "update.js"), updateDest);
-fs.copyFileSync(path.join(__dirname, "lifecycle.js"), lifecycleDest);
+fs.mkdirSync(trayDir, { recursive: true });
+fs.mkdirSync(autostartDir, { recursive: true });
 
-const cmd = (evt) => `${node} ${updateDest} ${evt}`;
-const life = (evt) => `${node} ${lifecycleDest} ${evt}`;
+fs.copyFileSync(path.join(scriptDir, "update.js"), updateDest);
+fs.copyFileSync(path.join(scriptDir, "lifecycle.js"), lifecycleDest);
 
-let settings = {};
-if (fs.existsSync(settingsPath)) {
-  settings = JSON.parse(fs.readFileSync(settingsPath, "utf8"));
-  const bak = settingsPath + ".bak-statusbar";
-  if (!fs.existsSync(bak)) fs.copyFileSync(settingsPath, bak);
+if (fs.existsSync(srcTray)) {
+  fs.copyFileSync(srcTray, trayDest);
+  fs.chmodSync(trayDest, 0o755);
+  console.log("Copied tray app to", trayDest);
+} else {
+  console.warn("Warning: tray.py not found at", srcTray, "— skipping copy.");
 }
-settings.hooks = settings.hooks || {};
 
-const stripOurs = (arr) =>
-  (arr || [])
-    .map((entry) => ({
-      ...entry,
-      hooks: (entry.hooks || []).filter((h) => !(h.command || "").includes(MARKER)),
-    }))
-    .filter((entry) => (entry.hooks || []).length > 0);
+// ── ~/.cursor/hooks.json ────────────────────────────────────────────
 
-const addUnmatched = (evt, command) => {
-  settings.hooks[evt] = stripOurs(settings.hooks[evt]);
-  settings.hooks[evt].push({ hooks: [{ type: "command", command }] });
-};
-const addMatched = (evt, command) => {
-  settings.hooks[evt] = stripOurs(settings.hooks[evt]);
-  settings.hooks[evt].push({ matcher: "*", hooks: [{ type: "command", command }] });
-};
+let config = { version: 1, hooks: {} };
+if (fs.existsSync(hooksPath)) {
+  try {
+    config = JSON.parse(fs.readFileSync(hooksPath, "utf8"));
+    const bak = hooksPath + ".bak-statusbar";
+    if (!fs.existsSync(bak)) fs.copyFileSync(hooksPath, bak);
+  } catch {}
+}
+config.version = config.version ?? 1;
+config.hooks = config.hooks || {};
 
-// Status hooks (drive the animation/label)
-addUnmatched("UserPromptSubmit", cmd("prompt"));
-addMatched("PreToolUse", cmd("pre"));
-addMatched("PostToolUse", cmd("post"));
-addUnmatched("Notification", cmd("notify"));
-addUnmatched("Stop", cmd("stop"));
-// Lifecycle hooks (launch the app on open; the app quits itself when no longer needed)
-addUnmatched("SessionStart", life("start"));
-addUnmatched("SessionEnd", life("end"));
+// Strip any commands we previously installed (identified by MARKER in the command string).
+const strip = (arr) => (arr || []).filter((h) => !(h.command || "").includes(MARKER));
 
-fs.writeFileSync(settingsPath, JSON.stringify(settings, null, 2) + "\n");
-console.log("Installed status-bar hooks into", settingsPath);
-console.log("Scripts:", updateDest, "and", lifecycleDest);
-console.log("Backup (first run only):", settingsPath + ".bak-statusbar");
+const cmd = (evt) => `${node} "${updateDest}" ${evt}`;
+const life = (evt) => `${node} "${lifecycleDest}" ${evt}`;
+
+// Status hooks — drive the animated tray icon
+config.hooks.beforeSubmitPrompt = [...strip(config.hooks.beforeSubmitPrompt), { command: cmd("prompt") }];
+config.hooks.preToolUse         = [...strip(config.hooks.preToolUse),         { command: cmd("pre") }];
+config.hooks.postToolUse        = [...strip(config.hooks.postToolUse),        { command: cmd("post") }];
+config.hooks.stop               = [...strip(config.hooks.stop),               { command: cmd("stop") }];
+// Lifecycle hooks — launch the tray on session start, track session files
+config.hooks.sessionStart       = [...strip(config.hooks.sessionStart),       { command: life("start") }];
+config.hooks.sessionEnd         = [...strip(config.hooks.sessionEnd),         { command: life("end") }];
+
+fs.writeFileSync(hooksPath, JSON.stringify(config, null, 2) + "\n");
+console.log("Installed hooks into", hooksPath);
+
+// ── autostart .desktop entry ────────────────────────────────────────
+
+const desktop = `[Desktop Entry]
+Type=Application
+Name=Cursor Status Bar
+Comment=System tray indicator for Cursor agent activity
+Exec=python3 ${trayDest}
+Icon=utilities-system-monitor
+Terminal=false
+X-GNOME-Autostart-enabled=true
+`;
+fs.writeFileSync(desktopPath, desktop);
+console.log("Created autostart entry at", desktopPath);
+console.log("\nDone. Start a new Cursor session to activate the hooks.");
+console.log("The tray app will launch automatically on your next login,");
+console.log("or run it now:  python3", trayDest);

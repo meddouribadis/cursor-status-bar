@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Removes the status-bar hooks from ~/.claude/settings.json. Leaves all other hooks intact.
+// Removes status-bar hooks from ~/.cursor/hooks.json and cleans up installed files.
 
 const fs = require("fs");
 const os = require("os");
@@ -7,27 +7,33 @@ const path = require("path");
 const cp = require("child_process");
 
 const home = os.homedir();
-// Match every hook command we added: they all point inside ~/.claude/statusbar/
-// (update.js AND lifecycle.js). The narrower "update.js" marker used to leave the
-// SessionStart/SessionEnd lifecycle hooks behind. Never matches unrelated hooks.
-const MARKER = path.join(home, ".claude", "statusbar");
-const settingsPath = path.join(home, ".claude", "settings.json");
+const sbDir = path.join(home, ".cursor", "statusbar");
+const trayDir = path.join(home, ".local", "share", "cursor-status-bar");
+const hooksPath = path.join(home, ".cursor", "hooks.json");
+const desktopPath = path.join(home, ".config", "autostart", "cursor-status-bar.desktop");
 
-// Tear down the desktop watcher LaunchAgent (best-effort; safe if absent).
-const AGENT_LABEL = "com.local.claudestatusbar.watcher";
-const agentPlist = path.join(home, "Library", "LaunchAgents", AGENT_LABEL + ".plist");
-try { cp.execSync(`launchctl bootout gui/${process.getuid()}/${AGENT_LABEL}`, { stdio: "ignore" }); } catch {}
-if (fs.existsSync(agentPlist)) { fs.rmSync(agentPlist); console.log("Removed desktop watcher LaunchAgent."); }
-try { cp.execSync("pkill -x ClaudeStatusBar", { stdio: "ignore" }); } catch {}
+const MARKER = sbDir;
 
-if (!fs.existsSync(settingsPath)) { console.log("No settings.json; nothing to do."); process.exit(0); }
+// Kill the running tray app.
+try { cp.execSync("pkill -f cursor-status-bar", { stdio: "ignore" }); } catch {}
 
-const settings = JSON.parse(fs.readFileSync(settingsPath, "utf8"));
-for (const evt of Object.keys(settings.hooks || {})) {
-  settings.hooks[evt] = (settings.hooks[evt] || [])
-    .map((e) => ({ ...e, hooks: (e.hooks || []).filter((h) => !(h.command || "").includes(MARKER)) }))
-    .filter((e) => (e.hooks || []).length > 0);
-  if (settings.hooks[evt].length === 0) delete settings.hooks[evt];
+// Strip our hooks from hooks.json.
+if (fs.existsSync(hooksPath)) {
+  const config = JSON.parse(fs.readFileSync(hooksPath, "utf8"));
+  const strip = (arr) => (arr || []).filter((h) => !(h.command || "").includes(MARKER));
+  for (const evt of Object.keys(config.hooks || {})) {
+    config.hooks[evt] = strip(config.hooks[evt]);
+    if (config.hooks[evt].length === 0) delete config.hooks[evt];
+  }
+  fs.writeFileSync(hooksPath, JSON.stringify(config, null, 2) + "\n");
+  console.log("Removed status-bar hooks from", hooksPath);
 }
-fs.writeFileSync(settingsPath, JSON.stringify(settings, null, 2) + "\n");
-console.log("Removed status-bar hooks from", settingsPath);
+
+// Remove the autostart entry.
+try { fs.rmSync(desktopPath, { force: true }); console.log("Removed autostart entry."); } catch {}
+
+// Remove installed scripts.
+try { fs.rmSync(sbDir, { recursive: true, force: true }); console.log("Removed", sbDir); } catch {}
+try { fs.rmSync(trayDir, { recursive: true, force: true }); console.log("Removed", trayDir); } catch {}
+
+console.log("\nUninstalled. Restart Cursor for the hook changes to take effect.");

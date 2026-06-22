@@ -1,0 +1,117 @@
+# Cursor Status Bar — Agent Guidelines
+
+Unofficial Linux/KDE system tray app that shows Cursor agent activity (thinking, tool use, permissions, idle). Cursor hooks write status to a JSON file; a PyQt5 tray app polls it and updates the icon.
+
+## Tech Stack
+
+| Layer | Technology |
+|---|---|
+| Tray UI | Python 3.8+, PyQt5 |
+| Hooks | Node.js (stdlib only — no npm deps) |
+| Installer | Bash (`install.sh`) + `hooks/install.js` |
+| Legacy macOS | Swift/Cocoa in `Sources/` (Claude Code menu bar app) |
+
+## Architecture
+
+```
+Cursor lifecycle hooks (Node)
+        │
+        ▼
+~/.cursor/statusbar/state.json   ← atomic writes from update.js
+        │
+        ▼  (poll every 400 ms)
+~/.local/share/cursor-status-bar/tray.py   ← PyQt5 system tray
+```
+
+**Hook → state mapping** (see `hooks/update.js`):
+
+| Hook event | Tray state |
+|---|---|
+| `beforeSubmitPrompt` | `thinking` |
+| `preToolUse` | `tool` (+ friendly label) |
+| `postToolUse` | `thinking` |
+| `stop` | `done` / idle |
+| `sessionStart` | launch tray if not running |
+| `sessionEnd` | remove session file |
+
+**Installed paths** (created by `hooks/install.js`):
+
+- `~/.cursor/statusbar/` — `update.js`, `lifecycle.js`, `state.json`, `sessions.d/`
+- `~/.local/share/cursor-status-bar/tray.py` — tray app copy
+- `~/.cursor/hooks.json` — merged hooks (backup: `hooks.json.bak-statusbar`)
+- `~/.config/autostart/cursor-status-bar.desktop` — login autostart
+
+## Project Layout
+
+```
+src/tray.py          # Linux tray app (source of truth)
+hooks/
+  install.js         # install / merge hooks, copy files, autostart
+  uninstall.js       # remove hooks and installed files
+  update.js          # hook handler → state.json
+  lifecycle.js       # session start/end → launch tray
+  hooks.json         # Claude Code plugin hook manifest (macOS path)
+install.sh           # one-shot Linux installer
+requirements.txt     # PyQt5>=5.15
+Sources/             # legacy macOS Swift app (do not mix with Linux changes)
+```
+
+## Development Principles
+
+1. **Keep the IPC contract stable.** `state.json` fields (`state`, `label`, `startedAt`, `ts`, `tool`, `project`, `sessionId`) are read by `tray.py`. Add fields additively; do not rename without updating both sides.
+2. **Hooks must be fast and silent.** Hook scripts run on every agent action. Avoid heavy work, network calls, or logging unless `CLAUDE_STATUSBAR_DEBUG=1`.
+3. **Never clobber user hooks.** `install.js` merges into `~/.cursor/hooks.json` by stripping only commands that reference `~/.cursor/statusbar`, then re-adding ours. Always preserve unrelated hooks.
+4. **Atomic state writes.** `update.js` writes to a temp file and renames — keep this pattern to avoid partial reads.
+5. **Minimize dependencies.** Node hooks use only stdlib. Python side uses PyQt5 only. Do not add npm packages or large Python libs without explicit request.
+6. **Platform separation.** Linux work lives in `src/` and `hooks/`. macOS Swift code in `Sources/` is legacy; do not refactor it when fixing Linux issues.
+
+## Code Conventions
+
+### Python (`src/tray.py`)
+
+- Type hints on public methods.
+- Qt timers: 400 ms poll (`_poll`), 5 fps animation (`_anim`).
+- Brand color `#d97757`, permission dot `#f2ba2d`.
+- Stale-state safety net: `thinking`/`tool` older than 15 minutes → idle.
+- Icon rendering is inline (`_glyph`, `_spark`, `_dot`) — no external image assets.
+
+### Node (`hooks/*.js`)
+
+- Shebang `#!/usr/bin/env node`.
+- Read hook JSON from stdin; exit quickly with `process.exit(0)`.
+- Use `os.homedir()` for paths, not hardcoded `/home/...`.
+- Friendly tool labels live in `TOOL_LABELS` inside `update.js`.
+
+### Bash (`install.sh`)
+
+- `set -euo pipefail`.
+- Prefer system PyQt5 packages (`dnf`, `apt`, `pacman`, `zypper`) before pip fallback.
+
+## Testing Changes
+
+1. **Tray only:** run `python3 src/tray.py` and manually write `~/.cursor/statusbar/state.json`:
+   ```json
+   {"state":"thinking","label":"Thinking…","startedAt":1719000000,"ts":1719000000}
+   ```
+2. **Hooks:** after editing `hooks/`, re-run `node hooks/install.js` to copy scripts to `~/.cursor/statusbar/`.
+3. **Full flow:** start a new Cursor session so hooks reload; watch the tray icon during agent turns.
+4. **Debug hook payloads:** `CLAUDE_STATUSBAR_DEBUG=1` appends to `~/.cursor/statusbar/hooks.log`.
+
+## Common Tasks
+
+| Task | Command |
+|---|---|
+| Install | `./install.sh` |
+| Re-install hooks only | `node hooks/install.js` |
+| Uninstall | `node hooks/uninstall.js` |
+| Run tray manually | `python3 ~/.local/share/cursor-status-bar/tray.py` |
+
+## Git / Commits
+
+- Use conventional commits: `feat:`, `fix:`, `chore:`, `docs:`, `refactor:`.
+- Lowercase description after the prefix.
+- Only commit when explicitly asked.
+
+## Trademark
+
+This is an unofficial side project — not affiliated with Anthropic or Cursor. Do not imply official endorsement in docs or UI copy.

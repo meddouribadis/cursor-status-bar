@@ -1,51 +1,52 @@
 #!/usr/bin/env node
-// SessionStart/SessionEnd lifecycle: launch the menu bar app when Claude Code opens
-// (SessionStart fires on desktop-app launch, on `claude` in a terminal, and when a
-// conversation is opened). The app quits ITSELF when it's no longer needed (Claude
-// closed and no active session) — see main.swift checkLifecycle() — so this no longer
-// kills the app.
+// SessionStart/SessionEnd lifecycle: launch the tray app when Cursor opens a session
+// and track active sessions so the app knows when all sessions have ended.
 //
-// Active sessions are tracked as one file per session id (read from the hook JSON on
-// stdin) under sessions.d/. This is race-free: the desktop app fires a burst of
-// transient warmup sessions on launch, and a shared numeric counter drifted under that
-// concurrency. Distinct files don't. The app counts the files to know a CLI session is
-// alive when there's no desktop process to watch.
-// Usage: node lifecycle.js <start|end>   (hook JSON, incl. session_id, arrives on stdin)
+// Active sessions are tracked as one file per conversation id under sessions.d/.
+// Usage: node lifecycle.js <start|end>   (hook JSON arrives on stdin)
 
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
 const cp = require("child_process");
 
-const BUNDLE_ID = "com.local.claudestatusbar";
-const EXEC = "ClaudeStatusBar";
-const dir = path.join(os.homedir(), ".claude", "statusbar");
+const dir = path.join(os.homedir(), ".cursor", "statusbar");
 const sessDir = path.join(dir, "sessions.d");
+const trayScript = path.join(os.homedir(), ".local", "share", "cursor-status-bar", "tray.py");
 const event = process.argv[2];
 
 fs.mkdirSync(sessDir, { recursive: true });
 
-const running = () => { try { cp.execSync(`pgrep -x ${EXEC}`, { stdio: "ignore" }); return true; } catch { return false; } };
+const running = () => {
+  try { cp.execSync("pgrep -f cursor-status-bar", { stdio: "ignore" }); return true; } catch { return false; }
+};
 const safeId = (s) => String(s || "").replace(/[^A-Za-z0-9_.-]/g, "").slice(0, 64) || "unknown";
 
 let input = "", done = false;
 process.stdin.on("data", (d) => (input += d));
 process.stdin.on("end", () => run());
 process.stdin.on("error", () => run());
-setTimeout(run, 1000); // hooks always pipe stdin, but never hang the session
+setTimeout(run, 1000);
 
 function run() {
   if (done) return; done = true;
   let id = "";
-  try { id = JSON.parse(input).session_id; } catch {}
+  try {
+    const p = JSON.parse(input);
+    id = p.conversation_id || p.session_id || "";
+  } catch {}
   id = safeId(id);
 
   if (event === "start") {
-    // If the app isn't running, any leftover session files are stale (e.g. a prior
-    // crash) — clear them so the count starts honest.
-    if (!running()) { try { for (const f of fs.readdirSync(sessDir)) fs.rmSync(path.join(sessDir, f), { force: true }); } catch {} }
+    // Clear stale session files left by a previous crash.
+    if (!running()) {
+      try { for (const f of fs.readdirSync(sessDir)) fs.rmSync(path.join(sessDir, f), { force: true }); } catch {}
+    }
     try { fs.writeFileSync(path.join(sessDir, id), ""); } catch {}
-    cp.spawn("open", ["-g", "-b", BUNDLE_ID], { stdio: "ignore", detached: true }).unref();
+
+    if (!running() && fs.existsSync(trayScript)) {
+      cp.spawn("python3", [trayScript], { stdio: "ignore", detached: true }).unref();
+    }
   } else if (event === "end") {
     try { fs.rmSync(path.join(sessDir, id), { force: true }); } catch {}
   }

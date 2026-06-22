@@ -1,13 +1,13 @@
 #!/usr/bin/env node
-// Invoked by Claude Code hooks. Reads the hook JSON payload on stdin, maps the
-// event to a status, and atomically writes ~/.claude/statusbar/state.json.
-// Usage: node update.js <prompt|pre|post|notify|stop>
+// Invoked by Cursor hooks. Reads the hook JSON payload on stdin, maps the
+// event to a status, and atomically writes ~/.cursor/statusbar/state.json.
+// Usage: node update.js <prompt|pre|post|stop>
 
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
 
-const dir = path.join(os.homedir(), ".claude", "statusbar");
+const dir = path.join(os.homedir(), ".cursor", "statusbar");
 const statePath = path.join(dir, "state.json");
 const event = process.argv[2] || "";
 
@@ -37,7 +37,10 @@ process.stdin.on("end", () => {
   let prev = {};
   try { prev = JSON.parse(fs.readFileSync(statePath, "utf8")); } catch {}
 
-  const project = p.cwd ? path.basename(p.cwd) : prev.project || "";
+  // Cursor uses conversation_id; fall back to session_id for compatibility.
+  const sessionId = p.conversation_id || p.session_id || "";
+  const cwd = p.cwd || (p.workspace_roots && p.workspace_roots[0]) || "";
+  const project = cwd ? path.basename(cwd) : prev.project || "";
   const ts = Math.floor(Date.now() / 1000);
   let state = "idle", label = "", startedAt = prev.startedAt || 0;
 
@@ -56,25 +59,13 @@ process.stdin.on("end", () => {
       state = "thinking"; label = "Thinking…";
       if (!startedAt) startedAt = ts;
       break;
-    case "notify": {
-      const m = (p.message || "").toLowerCase();
-      if (m.includes("permission") || m.includes("approve") || m.includes("allow")) {
-        state = "permission"; label = "Awaiting permission";
-      } else if (m.includes("waiting")) {
-        state = "waiting"; label = "Waiting for you";
-      } else {
-        state = "waiting"; label = p.message || "Waiting";
-      }
-      startedAt = 0;
-      break;
-    }
     case "stop":
       state = "done"; label = "Done"; startedAt = 0; break;
     default:
       return;
   }
 
-  const out = { state, label, tool: p.tool_name || "", project, sessionId: p.session_id || "", transcript: p.transcript_path || prev.transcript || "", startedAt, ts };
+  const out = { state, label, tool: p.tool_name || "", project, sessionId, transcript: p.transcript_path || prev.transcript || "", startedAt, ts };
   try {
     fs.mkdirSync(dir, { recursive: true });
     const tmp = statePath + "." + process.pid + ".tmp";
