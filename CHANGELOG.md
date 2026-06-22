@@ -3,6 +3,17 @@
 All notable changes to Claude Status Bar are documented here. This project follows
 [Semantic Versioning](https://semver.org/).
 
+## [0.0.4] - 2026-06-22
+
+### Added
+- Linux tray app now reacts to the `notify` hook: an awaiting-permission state
+  (yellow dot) when the agent needs approval, and a waiting state otherwise.
+- `.github/copilot-instructions.md` onboarding guide for cloud coding agents.
+
+### Changed
+- Documented the Git Flow branching workflow in `AGENTS.md` and corrected the
+  stale-state safety-net timings (`thinking` 2 min / `tool` 10 min).
+
 ## [0.0.3] - 2026-06-22
 
 ### Changed
@@ -39,6 +50,7 @@ All notable changes to Claude Status Bar are documented here. This project follo
 - Signed and notarized DMG so it opens without a Gatekeeper warning.
 - Claude Code plugin marketplace manifest for the plugin install path.
 
+[0.0.4]: https://github.com/m1ckc3s/claude-status-bar/releases/tag/v0.0.4
 [0.0.3]: https://github.com/m1ckc3s/claude-status-bar/releases/tag/v0.0.3
 [0.0.2]: https://github.com/m1ckc3s/claude-status-bar/releases/tag/v0.0.2
 [0.0.1]: https://github.com/m1ckc3s/claude-status-bar/releases/tag/v0.0.1

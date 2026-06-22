@@ -17,7 +17,8 @@ from pathlib import Path
 
 from PyQt5.QtWidgets import QApplication, QSystemTrayIcon, QMenu, QAction
 from PyQt5.QtGui import (
-    QIcon, QPixmap, QColor, QPainter, QBrush, QFont, QPen, QPainterPath
+    QIcon, QPixmap, QColor, QPainter, QBrush, QFont, QPen, QPainterPath,
+    QFontMetrics,
 )
 from PyQt5.QtCore import QTimer, Qt, QRectF, QPointF
 
@@ -212,7 +213,7 @@ class StatusTray(QSystemTrayIcon):
         """Render glyph + elapsed time side-by-side in a wide icon."""
         time_font = QFont("monospace")
         time_font.setPixelSize(ICON_SIZE - 6)
-        fm = __import__("PyQt5.QtGui", fromlist=["QFontMetrics"]).QFontMetrics(time_font)
+        fm = QFontMetrics(time_font)
         text_w = fm.horizontalAdvance(elapsed) + 4
         total_w = ICON_SIZE + text_w
 
