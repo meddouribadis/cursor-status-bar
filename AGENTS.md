@@ -30,6 +30,7 @@ Cursor lifecycle hooks (Node)
 | `beforeSubmitPrompt` | `thinking` |
 | `preToolUse` | `tool` (+ friendly label) |
 | `postToolUse` | `thinking` |
+| `notify` | `permission` (or `waiting`) |
 | `stop` | `done` / idle |
 | `sessionStart` | launch tray if not running |
 | `sessionEnd` | remove session file |
@@ -72,7 +73,7 @@ Sources/             # legacy macOS Swift app (do not mix with Linux changes)
 - Type hints on public methods.
 - Qt timers: 400 ms poll (`_poll`), 5 fps animation (`_anim`).
 - Brand color `#d97757`, permission dot `#f2ba2d`.
-- Stale-state safety net: `thinking`/`tool` older than 15 minutes → idle.
+- Stale-state safety net: `thinking` older than 2 min / `tool` older than 10 min → idle.
 - Icon rendering is inline (`_glyph`, `_spark`, `_dot`) — no external image assets.
 
 ### Node (`hooks/*.js`)
@@ -111,6 +112,18 @@ Sources/             # legacy macOS Swift app (do not mix with Linux changes)
 - Use conventional commits: `feat:`, `fix:`, `chore:`, `docs:`, `refactor:`.
 - Lowercase description after the prefix.
 - Only commit when explicitly asked.
+
+### Git Flow
+
+This repo follows the **Git Flow** branching model. The Git Flow CLI is installed — use it instead of raw branch commands.
+
+- Branches: `main` (production releases), `develop` (integration). Supporting branches: `feature/*`, `release/*`, `hotfix/*`, `support/*`.
+- Start/finish work via the CLI:
+  - Feature: `git flow feature start <name>` → `git flow feature finish <name>`
+  - Release: `git flow release start <version>` → `git flow release finish <version>`
+  - Hotfix: `git flow hotfix start <version>` → `git flow hotfix finish <version>`
+- Branch off `develop` for features; release and hotfix branches merge into both `main` and `develop`.
+- Never commit directly to `main`. Only commit when explicitly asked.
 
 ## Trademark
 
