@@ -8,8 +8,17 @@ const os = require("os");
 const path = require("path");
 
 const dir = path.join(os.homedir(), ".cursor", "statusbar");
+const sessDir = path.join(dir, "sessions.d");
 const statePath = path.join(dir, "state.json");
 const event = process.argv[2] || "";
+
+const safeId = (s) => String(s || "").replace(/[^A-Za-z0-9_.-]/g, "").slice(0, 64) || "default";
+
+function writeAtomic(file, obj) {
+  const tmp = file + "." + process.pid + ".tmp";
+  fs.writeFileSync(tmp, JSON.stringify(obj));
+  fs.renameSync(tmp, file);
+}
 
 const TOOL_LABELS = {
   Bash: "Running command", Edit: "Editing", Write: "Writing", MultiEdit: "Editing",
@@ -77,11 +86,13 @@ process.stdin.on("end", () => {
       return;
   }
 
-  const out = { state, label, tool: p.tool_name || "", project, sessionId, transcript: p.transcript_path || prev.transcript || "", startedAt, ts };
+  const out = { state, label, tool: p.tool_name || "", project, cwd: cwd || prev.cwd || "", sessionId, transcript: p.transcript_path || prev.transcript || "", startedAt, ts };
   try {
     fs.mkdirSync(dir, { recursive: true });
-    const tmp = statePath + "." + process.pid + ".tmp";
-    fs.writeFileSync(tmp, JSON.stringify(out));
-    fs.renameSync(tmp, statePath);
+    writeAtomic(statePath, out);
+    // Per-session state so the tray can list every active agent, not just the
+    // most recent one. Keyed by conversation id; cleaned up on sessionEnd.
+    fs.mkdirSync(sessDir, { recursive: true });
+    writeAtomic(path.join(sessDir, safeId(sessionId) + ".json"), out);
   } catch {}
 });
