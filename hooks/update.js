@@ -59,6 +59,18 @@ process.stdin.on("end", () => {
       state = "thinking"; label = "Thinking…";
       if (!startedAt) startedAt = ts;
       break;
+    case "notify": {
+      // Notification hooks fire when the agent needs permission or is waiting
+      // for input. Inspect the message to pick the matching tray state.
+      const msg = String(p.message || "");
+      if (/permission|approve|allow/i.test(msg)) {
+        state = "permission"; label = msg || "Awaiting permission";
+      } else {
+        state = "waiting"; label = msg || "Waiting";
+      }
+      if (!startedAt) startedAt = ts;
+      break;
+    }
     case "stop":
       state = "done"; label = "Done"; startedAt = 0; break;
     default:
