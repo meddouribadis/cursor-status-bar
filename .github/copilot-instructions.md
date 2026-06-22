@@ -130,7 +130,7 @@ install.sh         # one-shot Linux installer (PyQt5 via system pkg or pip, then
 build.sh           # macOS-only: swiftc build + sign/notarize DMG. Do not run on Linux.
 Sources/           # legacy macOS Swift app (main.swift, LogoFrame.swift, SparkFrames.swift).
 assets/            # AppIcon.icns, App_icon.png, download.png (macOS packaging assets).
-.claude-plugin/    # Claude Code marketplace manifest JSON (version 0.0.3).
+.claude-plugin/    # Claude Code marketplace manifest JSON (version 0.0.4).
 ```
 
 Installed runtime paths (created by `hooks/install.js`, not in the repo):
