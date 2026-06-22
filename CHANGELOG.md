@@ -3,6 +3,28 @@
 All notable changes to Claude Status Bar are documented here. This project follows
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- Active agents list: the tray right-click menu now shows every active Cursor
+  agent (project, current action, and live elapsed time), not just the most
+  recent one. Hooks write a per-session state file under
+  `~/.cursor/statusbar/sessions.d/<conversation_id>.json`, cleaned up on
+  `sessionEnd`.
+- Left-click on the tray icon opens the most recently active agent's project in
+  Cursor (`cursor <cwd>`); the new `cwd` field is added to the state files.
+
+### Changed
+- Rewrote the Linux tray app from Python/PyQt5 to a native **C++17 / Qt6**
+  binary built with CMake. The icon is now aggregated from all active agents and
+  stays consistent with the menu list. Removes the PyQt5 runtime dependency in
+  favour of a compiled `cursor-status-bar` binary; `install.sh` now installs the
+  Qt6 build toolchain and builds it.
+
+### Removed
+- `src/tray.py` and `requirements.txt` (the PyQt5 tray), superseded by the
+  C++/Qt6 binary.
+
 ## [0.0.4] - 2026-06-22
 
 ### Added
